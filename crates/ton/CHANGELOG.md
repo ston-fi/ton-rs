@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support scoped historical state selection, composable state providers and a separate
+  getter executor on a client clone. Historical cache expiry inherits the contract
+  TTL unless explicitly overridden.
+- Select `StateCursor::Latest` or `StateCursor::Historical` with `ContractClient::with_state_at`.
+  Use `with_get_method_time(None)` to restore provider-controlled time independently.
+- Report historical requests, load attempts and approximate entry counts in
+  `ContractClient::cache_stats()`. The new provider APIs require `ton_core` 0.3.13 or later within 0.3.
+- Honor optional getter time in `TLEmulationProvider` and support client fallback time.
+- Expose `TVMEmulator::refresh_c7` to update context while keeping the installed configuration.
+
+### Fixed
+
+- Count live state cache misses as live reads even when a refresh supplies the transaction ID.
+
 ## [0.4.13](https://github.com/ston-fi/ton-rs/compare/ton-v0.4.12...ton-v0.4.13) - 2026-11-16
 
 ### Added

@@ -162,7 +162,10 @@ impl TLEmulationProvider {
             })
             .await?
             .clone();
-        let unix_time = SystemTime::now().duration_since(UNIX_EPOCH).map_err(TonCoreError::from)?.as_secs() as u32;
+        let unix_time = match request.unix_time {
+            Some(time) => time,
+            None => SystemTime::now().duration_since(UNIX_EPOCH).map_err(TonCoreError::from)?.as_secs() as u32,
+        };
         let mut task = TVMGetMethodTask {
             state: TVMState {
                 code_boc: code_boc.clone(),
