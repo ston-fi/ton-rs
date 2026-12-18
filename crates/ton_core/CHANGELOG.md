@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `StateProvider::load_state_shared` and `cache_stats` with defaults for existing providers.
+- Add optional `StateProvider::load_state_at` for historical reads bounded by LT
+  and masterchain height. The default implementation reports unsupported selection.
+- Add optional `EmulatorGetMethodRequest::unix_time` for providers supporting explicit NOW.
+
 ## [0.3.12](https://github.com/ston-fi/ton-rs/compare/ton_core-v0.3.11...ton_core-v0.3.12) - 2026-11-16
 
 ### Added

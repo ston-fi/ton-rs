@@ -28,6 +28,8 @@ pub struct EmulatorGetMethodRequest {
     pub method_id: i32,
     /// Input stack serialized as BOC.
     pub stack_boc: Arc<Vec<u8>>,
+    /// Explicit C7 NOW, when supported by the selected provider.
+    pub unix_time: Option<u32>,
 }
 
 impl EmulatorGetMethodRequest {
@@ -42,6 +44,7 @@ impl EmulatorGetMethodRequest {
             contract_state: EmulatorContractState::Address { address, tx_id },
             method_id,
             stack_boc,
+            unix_time: None,
         }
     }
 
@@ -51,6 +54,7 @@ impl EmulatorGetMethodRequest {
             contract_state: EmulatorContractState::Custom(state),
             method_id,
             stack_boc,
+            unix_time: None,
         }
     }
 }
