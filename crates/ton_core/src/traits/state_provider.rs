@@ -22,16 +22,10 @@ pub trait StateProvider: Send + Sync + 'static {
     /// Exact loads must return that ID in `ContractState::last_tx_id`.
     async fn load_state(&self, address: TonAddress, tx_id: Option<TxLTHash>) -> TonCoreResult<ContractState>;
 
-    /// Same selection as [`Self::load_state`], allowing caches and decorators to
-    /// return an existing snapshot. Existing providers may use the default.
-    async fn load_state_shared(&self, address: TonAddress, tx_id: Option<TxLTHash>) -> TonCoreResult<Arc<ContractState>> {
-        self.load_state(address, tx_id).await.map(Arc::new)
-    }
-
     /// Selects the last account transaction strictly below `before_lt`, included
     /// no later than `mc_seqno`, and loads its post-state. Never substitute live
     /// state or a transaction outside either bound. The returned height identifies
-    /// the selected transaction; the client supplies the observation height to TVM.
+    /// the selected transaction. Getter requests carry configuration height separately.
     /// Unsupported providers return an error; failures/missing states are not cached.
     async fn load_state_at(&self, _address: TonAddress, _before_lt: u64, _mc_seqno: u32) -> TonCoreResult<ContractState> {
         Err(crate::errors::TonCoreError::Custom("historical state selection is not supported by this provider".into()))

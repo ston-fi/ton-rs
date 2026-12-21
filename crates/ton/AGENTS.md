@@ -169,15 +169,16 @@ wire parsing with source authentication or request correlation.
 Keep the active `Arc<dyn StateProvider>`, historical bounds and fallback time on the
 client clone. The builder installs `CachedStateProvider` with its shared cache and
 refresh task. Replacement providers control their own reads and cache statistics.
-Validate identity and bounds before caching. Keep inclusion height on provider
-results and apply observation height to the client's historical read.
+Validate identity and bounds before caching. Preserve inclusion height on
+snapshots. Pass the observation height on implicit historical getter requests,
+including after a lazy wrapper loads its state. Explicit request settings win.
 Historical selection uses an exclusive LT and inclusive height. Propagate unsupported
-or failed lookups. `with_state_at(StateCursor::Latest)` restores live selection.
-`with_get_method_time(None)` restores provider time. Keep these settings independent.
+or failed lookups. `with_state_cursor(StateCursor::Latest)` restores live selection.
+`with_unix_time(None)` restores provider time. Keep these settings independent.
 Install shared providers directly as `Arc<dyn StateProvider>`. Count misses against
 the cache being filled even when a refresh supplies an exact transaction ID.
 Keep application-specific state selection in provider decorators.
-Keep the configured contract TTL as the default for historical states. Only an
-explicit override may disable their expiry. Getter result caching, tree evidence
+Apply the contract TTL only to live state and latest transaction IDs. Limit
+exact and historical snapshots by capacity. Getter result caching, tree evidence
 and native instance pooling belong to callers. Verify with
 `cargo test -p ton --lib contracts::contract_client`.

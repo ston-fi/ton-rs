@@ -205,6 +205,11 @@ impl From<io::Error> for TonError {
     }
 }
 
+// Keep typed SDK errors intact across provider trait boundaries.
+pub(crate) fn preserve_ton_error(error: TonError) -> TonCoreError {
+    TonCoreError::BoxedError(Box::new(error))
+}
+
 impl From<TonError> for TonCoreError {
     fn from(err: TonError) -> Self {
         match err {

@@ -23,7 +23,7 @@ static BC_CONFIG: LazyLock<EmulBCConfig> = LazyLock::new(|| {
 });
 
 #[test]
-fn refresh_c7_reuses_configuration_and_updates_execution_context() -> anyhow::Result<()> {
+fn test_refresh_c7_reuses_configuration_and_updates_execution_context() -> anyhow::Result<()> {
     // DROP selector, NOW, RANDSEED, BALANCE INDEX 0, MYADDR, CONFIGROOT HASHCU.
     let mut code = TonCell::builder();
     let program = hex::decode("30f823f826f8276f10f828f829f900")?;

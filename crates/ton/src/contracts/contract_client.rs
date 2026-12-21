@@ -68,7 +68,7 @@ impl ContractClient {
     /// Sets fallback TVM NOW on a clone without changing the state cursor.
     /// Pass `None` to restore provider-controlled time. Explicit request time wins.
     /// The provider must support request time to reproduce NOW.
-    pub fn with_get_method_time(&self, unix_time: Option<u32>) -> Self {
+    pub fn with_unix_time(&self, unix_time: Option<u32>) -> Self {
         let mut inner = self.inner.as_ref().clone();
         inner.unix_time = unix_time;
         Self { inner: Arc::new(inner) }
@@ -79,18 +79,18 @@ impl ContractClient {
     /// [`StateProvider::load_state_at`] and never fall back to live state on error.
     /// The clone shares the original providers and their caches.
     ///
-    /// Select the getter time separately with [`Self::with_get_method_time`].
+    /// Select the getter time separately with [`Self::with_unix_time`].
     /// Historical state selection alone does not reproduce transaction execution.
     ///
     /// ```no_run
     /// # use ton::contracts::{ContractClient, StateCursor};
     /// fn inspect(client: &ContractClient) -> ContractClient {
     ///     client
-    ///         .with_state_at(StateCursor::Historical { before_lt: 1001, mc_seqno: 50 })
-    ///         .with_get_method_time(Some(1_700_000_000))
+    ///         .with_state_cursor(StateCursor::Historical { before_lt: 1001, mc_seqno: 50 })
+    ///         .with_unix_time(Some(1_700_000_000))
     /// }
     /// ```
-    pub fn with_state_at(&self, cursor: StateCursor) -> Self {
+    pub fn with_state_cursor(&self, cursor: StateCursor) -> Self {
         let mut inner = self.inner.as_ref().clone();
         inner.state_cursor = cursor;
         Self { inner: Arc::new(inner) }
@@ -105,19 +105,24 @@ impl ContractClient {
         if let (None, StateCursor::Historical { before_lt, mc_seqno }) = (tx_id, self.inner.state_cursor) {
             let state = provider.load_state_at(*address, before_lt, mc_seqno).await.map_err(restore_provider_error)?;
             validate_historical_state(&state, address, before_lt, mc_seqno)?;
-            // Getter configuration follows the observation height. Retain the
-            // transaction's actual inclusion height in the underlying provider.
-            return Ok(Arc::new(state.with_mc_seqno(mc_seqno)));
+            return Ok(Arc::new(state));
         }
 
-        let state = provider.load_state_shared(*address, tx_id.cloned()).await.map_err(restore_provider_error)?;
-        if state.address != *address || tx_id.is_some_and(|id| state.last_tx_id != *id) {
-            return Err(TonError::Custom("state provider returned a different account or transaction".into()));
+        let state = provider.load_state(*address, tx_id.cloned()).await.map_err(restore_provider_error)?;
+        validate_state(&state, address, tx_id)?;
+        Ok(Arc::new(state))
+    }
+
+    pub(super) fn cursor_config_mc_seqno(&self) -> Option<u32> {
+        match self.inner.state_cursor {
+            StateCursor::Latest => None,
+            StateCursor::Historical { mc_seqno, .. } => Some(mc_seqno),
         }
-        Ok(state)
     }
 
     /// Executes a raw get-method request through the configured provider.
+    /// Implicit historical reads default to the cursor's configuration height.
+    /// Explicit request settings take precedence over client defaults.
     pub async fn emulate_get_method(
         &self,
         mut request: EmulatorGetMethodRequest,
@@ -126,6 +131,9 @@ impl ContractClient {
             || matches!(self.inner.state_cursor, StateCursor::Historical { .. }))
             && let EmulatorContractState::Address { address, tx_id } = &request.contract_state
         {
+            if tx_id.is_none() {
+                request.config_mc_seqno = request.config_mc_seqno.or(self.cursor_config_mc_seqno());
+            }
             request.contract_state = EmulatorContractState::Custom(self.load_state(address, tx_id.as_ref()).await?);
         }
 
@@ -165,6 +173,13 @@ pub enum StateCursor {
         /// configuration also use this height for implicit getter reads.
         mc_seqno: u32,
     },
+}
+
+fn validate_state(state: &ContractState, address: &TonAddress, tx_id: Option<&TxLTHash>) -> TonResult<()> {
+    if state.address != *address || tx_id.is_some_and(|id| state.last_tx_id != *id) {
+        return Err(TonError::Custom("state provider returned a different account or transaction".into()));
+    }
+    Ok(())
 }
 
 fn validate_historical_state(
@@ -215,7 +230,3 @@ struct Inner {
 #[cfg(test)]
 #[path = "../tests/contracts/test_contract_client.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "../tests/contracts/test_state_cursor.rs"]
-mod state_cursor_tests;

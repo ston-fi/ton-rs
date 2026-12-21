@@ -16,11 +16,12 @@ exhaustive when their complete shape is the protocol contract. Non-exhaustive
 structs require a public construction path.
 
 Provider implementations must return exact requested transaction state and
-stable cache-invalidation deltas. Keep `load_state_shared` equivalent to `load_state`.
+stable cache-invalidation deltas.
 Providers without cache statistics inherit the empty `cache_stats()` default.
 Historical reads return the transaction's inclusion height. `EmulationProvider` owns execution; it declares
-whether address-based state must be resolved by the caller. Document support for optional request time.
-Preserve provider defaults when the request supplies no explicit time.
+whether address-based state must be resolved by the caller. Document support for
+optional request time and configuration height. Preserve provider defaults
+when these fields are absent.
 
 Downstream setup:
 

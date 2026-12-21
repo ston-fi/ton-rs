@@ -30,6 +30,10 @@ pub struct EmulatorGetMethodRequest {
     pub stack_boc: Arc<Vec<u8>>,
     /// Explicit C7 NOW, when supported by the selected provider.
     pub unix_time: Option<u32>,
+    /// Masterchain height for blockchain configuration, when supported by the provider.
+    /// This can be later than the selected transaction's inclusion height. With
+    /// `None`, the provider selects its usual configuration for this state.
+    pub config_mc_seqno: Option<u32>,
 }
 
 impl EmulatorGetMethodRequest {
@@ -45,6 +49,7 @@ impl EmulatorGetMethodRequest {
             method_id,
             stack_boc,
             unix_time: None,
+            config_mc_seqno: None,
         }
     }
 
@@ -55,6 +60,7 @@ impl EmulatorGetMethodRequest {
             method_id,
             stack_boc,
             unix_time: None,
+            config_mc_seqno: None,
         }
     }
 }

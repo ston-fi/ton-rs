@@ -18,10 +18,9 @@ pub struct Builder {
     pub(super) tvm_emulation_timeout: Duration,
     pub(super) refresh_loop_idle_on_error: Duration,
     pub(super) contract_cache_capacity: u64,
-    /// Expiration for all state caches unless historical retention is overridden.
+    /// Expiration for live state and latest transaction IDs. Exact and historical
+    /// snapshots are retained up to the configured capacity.
     pub(super) contract_cache_ttl: Duration,
-    #[setters(skip)]
-    pub(super) historical_cache_ttl: Option<Option<Duration>>,
 }
 
 impl Builder {
@@ -36,7 +35,6 @@ impl Builder {
             refresh_loop_idle_on_error: Duration::from_millis(100),
             contract_cache_capacity: 0,
             contract_cache_ttl: Duration::from_millis(0),
-            historical_cache_ttl: None,
         };
         Ok(builder)
     }
@@ -57,16 +55,8 @@ impl Builder {
         Ok(ContractClient { inner: Arc::new(inner) })
     }
 
-    /// Overrides historical cache expiration. By default all states inherit
-    /// the contract cache TTL. Passing None explicitly selects capacity-only
-    /// retention for historical states without changing live expiration.
-    pub fn with_historical_cache_ttl(mut self, ttl: Option<Duration>) -> Self {
-        self.historical_cache_ttl = Some(ttl);
-        self
-    }
-
-    /// Enables 5,000-entry state caches and five-minute expiry. An explicit historical
-    /// TTL override is retained. Emulator caches are unchanged.
+    /// Enables 5,000 entries per cache. Live entries expire after five minutes.
+    /// Exact and historical snapshots have no time limit. Emulator caches are unchanged.
     pub fn with_default_caches(mut self) -> Self {
         self.contract_cache_capacity = 5_000;
         self.contract_cache_ttl = Duration::from_secs(300);

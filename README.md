@@ -42,7 +42,7 @@ This crate is heavily based on the [tonlib-rs](https://github.com/ston-fi/tonlib
 - Standard Jetton, NFT, SBT, and TON wallet contract wrappers live under `contracts::tep`, grouped into public modules by standard and implementation. For example, use `contracts::tep::jetton::jetton_master_contract::JettonMasterContract` or `contracts::tep::ton_wallet::TonWalletContract`.
 - `contracts::tep::metadata::meta_loader::MetaLoader` resolves `ipfs://` metadata through the IPFS Foundation's best-effort public gateway by default. Production applications should configure their own gateway with `MetaLoader::builder().with_ipfs_base_url(...)`.
 
-`ContractClient::builder(...).with_default_caches()` configures 5,000-entry state caches. Historical entries inherit the configured state TTL (five minutes by default). Override it with `with_historical_cache_ttl`, passing `None` for capacity-only retention. When using the native adapter, configure emulator library caches independently with `ton::emulators::tl_emulation_provider::TLEmulationProvider::with_default_caches()`.
+`ContractClient::builder(...).with_default_caches()` configures 5,000-entry state caches. The contract TTL applies to live state and latest transaction IDs (five minutes by default). Exact and historical states are evicted by capacity. A capacity of zero disables all state caches. When using the native adapter, configure emulator library caches independently with `ton::emulators::tl_emulation_provider::TLEmulationProvider::with_default_caches()`.
 State caches require an active Tokio runtime when the client is built and start a background refresh task. Dropping the client does not cancel an in-flight provider call; refresh retries while the cache is in use.
 `TonContract::new()` synchronously stores the contract address and optional transaction ID. `load_state()` and `load_parsed_data()` load and retain state; emulation uses retained state when available. The client resolves address requests when the state cursor selects history or `EmulationProvider::requires_resolved_state()` returns true. Otherwise the emulation provider handles address resolution.
 
@@ -218,24 +218,28 @@ use ton::contracts::{ContractClient, StateCursor};
 
 fn observe(client: &ContractClient, before_lt: u64, mc_seqno: u32, unix_time: u32) -> ContractClient {
     client
-        .with_state_at(StateCursor::Historical { before_lt, mc_seqno })
-        .with_get_method_time(Some(unix_time))
+        .with_state_cursor(StateCursor::Historical { before_lt, mc_seqno })
+        .with_unix_time(Some(unix_time))
 }
 ```
 
 The cursor bounds implicit reads by transaction LT (exclusive) and masterchain
-inclusion height (inclusive). Use `with_state_at(StateCursor::Latest)` to restore
-live selection. Use `with_get_method_time(None)` to restore provider-controlled time.
+inclusion height (inclusive). Use `with_state_cursor(StateCursor::Latest)` to restore
+live selection. Use `with_unix_time(None)` to restore provider-controlled time.
 Implicit historical reads require `StateProvider::load_state_at`. Unsupported reads fail
 without falling back to live state. Providers return the selected transaction's
-inclusion height. The client uses the observation height for the getter.
+inclusion height and the client preserves it on loaded snapshots. For implicit
+historical getters, the client supplies the observation height via
+`EmulatorGetMethodRequest::config_mc_seqno`. An explicit request height takes
+precedence. Exact transaction IDs and supplied snapshots keep the provider's
+usual configuration selection unless the request specifies a height.
 
 The builder wraps the supplied `StateProvider` in a caching provider. Use
 `client.state_provider()` as a decorator's fallback to share its caches and refresh
 task. `client.with_state_provider(provider)` takes an `Arc<dyn StateProvider>`
 and installs it on a clone without creating another cache. `client.cache_stats()` reports the active provider's counters.
-Providers default to an empty map. A decorator can forward `cache_stats()` and
-`load_state_shared()` to preserve counters and shared snapshots on delegated reads.
+Providers default to an empty map. A decorator can forward `cache_stats()`
+and delegate reads to the shared provider. Snapshot clones share code and data BOCs.
 Use `client.with_state_provider(source.state_provider())` to share an existing
 client's provider directly. The default cache reports `state_at_req` for each
 historical request, `state_at_miss` for each underlying load attempt, and

@@ -10,14 +10,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Support scoped historical state selection, composable state providers and a separate
-  getter executor on a client clone. Historical cache expiry inherits the contract
-  TTL unless explicitly overridden.
-- Select `StateCursor::Latest` or `StateCursor::Historical` with `ContractClient::with_state_at`.
-  Use `with_get_method_time(None)` to restore provider-controlled time independently.
+  getter executor on a client clone. Implicit historical getters pass configuration
+  height separately from the transaction's inclusion height.
+- Select `StateCursor::Latest` or `StateCursor::Historical` with `ContractClient::with_state_cursor`.
+  Use `with_unix_time(None)` to restore provider-controlled time independently.
 - Report historical requests, load attempts and approximate entry counts in
   `ContractClient::cache_stats()`. The new provider APIs require `ton_core` 0.3.13 or later within 0.3.
 - Honor optional getter time in `TLEmulationProvider` and support client fallback time.
 - Expose `TVMEmulator::refresh_c7` to update context while keeping the installed configuration.
+
+### Changed
+
+- Apply the contract cache TTL only to live state and latest transaction IDs.
+  Exact and historical snapshots are evicted by capacity.
 
 ### Fixed
 
