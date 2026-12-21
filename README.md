@@ -34,6 +34,7 @@ This crate is heavily based on the [tonlib-rs](https://github.com/ston-fi/tonlib
 - [TLBAdapters](crates/ton/src/tlb_adapters.rs) - Allows you to work with rust types like HashMap, and still serialize it properly for TON
 - [BlockTLB](crates/ton/src/block_tlb.rs) - Bunch of types to interact with raw blockchain data (However it's not fully covered)
 - [TonWallet](crates/ton/src/ton_wallet.rs) - Wrapper of wallet to sign and create external messages
+- `ton::ton_wallet::WalletV5SignedInternalRequest::from_cell` decodes relayed V5R1 send requests, preserving order and modes. The wallet verifies the signature.
 - [TLClient](crates/ton/src/tl_client.rs) - Using `tonlibjson` to interact with TON network
 - [TonContract](crates/ton/src/contracts/ton_contract.rs) - Use it with `ContractClient::builder(state_provider, emulation_provider)` to get data or execute methods on TON contracts
 - `ContractClient::emulate_get_method(request)` executes raw get methods against an address or supplied state.

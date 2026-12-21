@@ -88,3 +88,62 @@ fn test_wallet_ext_msg_body_v5_order() -> anyhow::Result<()> {
     assert_eq!(body, parsed_back);
     Ok(())
 }
+
+#[test]
+fn signed_internal_request_preserves_send_order_and_modes() -> anyhow::Result<()> {
+    // Mainnet wallet transaction 8b8d989a1cb30e3670a7e242a4d0ec4c2ec987bf99310af764296999dbf908ad.
+    let cell = TonCell::from_boc_base64(
+        "te6cckECCQEAAaIAAaFzaW50f///EWspTWcAAAAzgBH2ubsd0ny2WG9ACJLMcFHgUV1UeQX1trk8rfLNDJvRe0Pl5oZgg/8lrq+GZIkxzDlLZwZbgodG7tavvuC4AuABAgoOw8htAwIDAgoOw8htAwQFAWZiAFgHCHrKuxkXdIHaAhGduaGeslCueGT55UTG8GpmVStkmmJaAAAAAAAAAAAAAAAAAAEIAAABaGIAWAcIesq7GRd0gdoCEZ25oZ6yUK54ZPnlRMbwamZVK2SgC+vCCAAAAAAAAAAAAAAAAAEGAaoPin6lAAAAAAAAAABAYjwvuADmMVGvwJ5uzJMF0XifRZBPGOF0mvPuiNYh5T/UuCqPqwAeuUFbD/ZQG+bu+fHCJzUxAgB2QdUhsvtt84S3xGerPEIDBwA+AAAAAENyb3NzLWNoYWluIHN3YXAgd2l0aGRyYXdhbACkD4p+pRjzT/dzjFADIO9YAPXKCth/soDfN3fPjhE5qYgQA7IOqQ2X22+cJb4jPVnjAB65QVsP9lAb5u758cInNTECAHZB1SGy+23zhLfEZ6s8QJqzOlw=",
+    )?;
+    let request = WalletV5SignedInternalRequest::from_cell(&cell)?;
+    assert_eq!(request.wallet_id, WALLET_V5R1_ID_DEFAULT);
+    assert_eq!(request.valid_until, 1_797_868_903);
+    assert_eq!(request.msg_seqno, 51);
+    assert_eq!(request.actions.len(), 2);
+
+    for (send, expected) in request.actions.iter().zip([25_000_001, 5_000_000]) {
+        assert_eq!(send.mode, 3);
+        let message = Msg::<TonCell>::from_cell(&send.out_msg)?;
+        assert_eq!(message.info.as_int().unwrap().value.coins.to_u128(), expected);
+    }
+
+    assert!(WalletV5ExtMsgBody::read_signed(&mut cell.parser()).is_err());
+    Ok(())
+}
+
+#[test]
+fn signed_internal_request_rejects_malformed_or_extended_actions() -> anyhow::Result<()> {
+    use crate::block_tlb::{OutAction, OutList};
+
+    let send = OutAction::SendMsg(OutActionSendMsg {
+        mode: 1,
+        out_msg: TonCell::empty().clone().into(),
+    });
+    let body = |list: Option<TonCell>, extended: bool, signature_bits: usize| -> anyhow::Result<TonCell> {
+        let mut builder = TonCell::builder();
+        builder.write_num(&WalletV5SignedInternalRequest::OPCODE, 32)?;
+        builder.write_bits(&[0; 12], 96)?;
+        list.map(TLBRef::new).write(&mut builder)?;
+        builder.write_bit(extended)?;
+        builder.write_bits(&[0; 65], signature_bits)?;
+        Ok(builder.build()?)
+    };
+    let parse = WalletV5SignedInternalRequest::from_cell;
+    assert!(parse(&body(None, false, 512)?)?.actions.is_empty());
+    assert!(parse(&body(None, true, 512)?).is_err());
+    assert!(parse(&body(None, false, 511)?).is_err());
+    assert!(parse(&body(None, false, 513)?).is_err());
+    let mut broken = TonCell::builder();
+    broken.write_ref(TonCell::empty().clone())?;
+    send.write(&mut broken)?;
+    broken.write_bit(true)?;
+    assert!(parse(&body(Some(broken.build()?), false, 512)?).is_err());
+
+    for count in [255, 256] {
+        let list = OutList::new(vec![send.clone(); count]).to_cell()?;
+        let decoded = parse(&body(Some(list), false, 512)?);
+        assert_eq!(decoded.is_ok(), count == 255);
+    }
+
+    Ok(())
+}
