@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Encode and decode V5R1 relayed send bodies with `WalletV5IntMsgBody`.
+  Use `read_signed` to read the full request and its signature.
 - Support scoped historical state selection, composable state providers and a separate
   getter executor on a client clone. Implicit historical getters pass configuration
   height separately from the transaction's inclusion height.
@@ -26,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Read the V5 extension flag even when the send list is absent. Both V5 request
+  decoders validate send list links and limits. Signed requests reject trailing data.
 - Count live state cache misses as live reads even when a refresh supplies the transaction ID.
 
 ## [0.4.13](https://github.com/ston-fi/ton-rs/compare/ton-v0.4.12...ton-v0.4.13) - 2026-11-16
