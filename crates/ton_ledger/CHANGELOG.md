@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.5](https://github.com/ston-fi/ton-rs/compare/ton_ledger-v0.1.4...ton_ledger-v0.1.5) - 2026-12-22
+
+### Added
+
+- *(ton)* support historical state selection and configurable getter time ([#255](https://github.com/ston-fi/ton-rs/pull/255))
+
 ## [0.1.4](https://github.com/ston-fi/ton-rs/compare/ton_ledger-v0.1.3...ton_ledger-v0.1.4) - 2026-11-16
 
 ### Added
