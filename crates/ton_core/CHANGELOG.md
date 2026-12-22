@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.13](https://github.com/ston-fi/ton-rs/compare/ton_core-v0.3.12...ton_core-v0.3.13) - 2026-12-22
+
+### Added
+
+- *(ton)* support historical state selection and configurable getter time ([#255](https://github.com/ston-fi/ton-rs/pull/255))
+
 ### Added
 
 - Add `StateProvider::cache_stats` with an empty default for existing providers.
