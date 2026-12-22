@@ -33,23 +33,7 @@ pub trait TonContract: Send + Sync + Sized {
     where
         M: Into<TVMGetMethodID> + Send,
     {
-        let method_id = method.into().to_id();
-        let stack_boc = Arc::new(stack.to_boc()?);
-        let request = match self.get_emulator_contract_state() {
-            EmulatorContractState::Address { address, tx_id } => {
-                EmulatorGetMethodRequest::new_with_address(address, tx_id, method_id, stack_boc)
-            },
-            EmulatorContractState::Custom(state) => {
-                EmulatorGetMethodRequest::new_with_state(state, method_id, stack_boc)
-            },
-            _ => {
-                return Err(TonError::EmulatorUnexpectedResponse(
-                    "unsupported EmulatorContractState variant".to_string(),
-                ));
-            },
-        };
-        let response = self.get_client().emulate_get_method(request).await?;
-        T::from_stack_boc(response.stack_boc)
+        run_get_method(self.get_client(), self.get_emulator_contract_state(), None, method.into(), stack).await
     }
 
     async fn load_parsed_data(&self) -> TonResult<Self::ContractDataT> {
@@ -63,6 +47,29 @@ pub trait TonContract: Send + Sync + Sized {
             }),
         }
     }
+}
+
+async fn run_get_method<T: FromTVMStack>(
+    client: &ContractClient,
+    state: EmulatorContractState,
+    config_mc_seqno: Option<u32>,
+    method: TVMGetMethodID,
+    stack: &TVMStack,
+) -> TonResult<T> {
+    let method_id = method.to_id();
+    let stack_boc = Arc::new(stack.to_boc()?);
+    let mut request = match state {
+        EmulatorContractState::Address { address, tx_id } => {
+            EmulatorGetMethodRequest::new_with_address(address, tx_id, method_id, stack_boc)
+        },
+        EmulatorContractState::Custom(state) => EmulatorGetMethodRequest::new_with_state(state, method_id, stack_boc),
+        _ => {
+            return Err(TonError::EmulatorUnexpectedResponse("unsupported EmulatorContractState variant".to_string()));
+        },
+    };
+    request.config_mc_seqno = config_mc_seqno;
+    let response = client.emulate_get_method(request).await?;
+    T::from_stack_boc(response.stack_boc)
 }
 
 /// Lazy contract identity and cached state used by [`ton_contract!`].
@@ -93,6 +100,22 @@ impl LazyTonContractState {
 
     pub async fn get_or_load(&self, client: &ContractClient) -> TonResult<&Arc<ContractState>> {
         self.state.get_or_try_init(|| client.load_state(&self.address, self.tx_id.as_ref())).await
+    }
+
+    pub async fn emulate_get_method<T: FromTVMStack>(
+        &self,
+        client: &ContractClient,
+        method: TVMGetMethodID,
+        stack: &TVMStack,
+    ) -> TonResult<T> {
+        let state = self.get_emulator_contract_state();
+        // The client handles unresolved addresses. Once loaded, only an implicit
+        // snapshot needs the cursor's configuration height carried forward.
+        let config_mc_seqno = match &state {
+            EmulatorContractState::Custom(_) if self.tx_id.is_none() => client.cursor_config_mc_seqno(),
+            _ => None,
+        };
+        run_get_method(client, state, config_mc_seqno, method, stack).await
     }
 
     pub fn get_emulator_contract_state(&self) -> EmulatorContractState {
@@ -142,6 +165,16 @@ macro_rules! ton_contract {
             }
             fn get_emulator_contract_state(&self) -> $crate::ton_core::traits::emulation_provider::EmulatorContractState {
                 self.state.get_emulator_contract_state()
+            }
+            async fn emulate_get_method<M, T: $crate::block_tlb::FromTVMStack>(
+                &self,
+                method: M,
+                stack: &$crate::block_tlb::TVMStack,
+            ) -> $crate::errors::TonResult<T>
+            where
+                M: ::core::convert::Into<$crate::contracts::TVMGetMethodID> + ::core::marker::Send,
+            {
+                self.state.emulate_get_method(&self.client, method.into(), stack).await
             }
             fn get_client(&self) -> &$crate::contracts::ContractClient { &self.client }
         }

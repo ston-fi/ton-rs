@@ -26,7 +26,7 @@ JSON schema. Provide construction APIs before making a struct non-exhaustive.
 
 `ContractClient` owns state caching and composes separate `StateProvider` and
 `EmulationProvider` implementations. State-cache refresh needs Tokio. Native
-emulator library caches belong to `TLEmulationProvider`, not `ContractClient`.
+emulator data caches belong to the emulation provider, not `ContractClient`.
 
 Errors must remain typed; preserve emulator exit codes and raw diagnostics.
 Avoid `unwrap`, `expect`, and panic-driven production paths.
@@ -163,3 +163,22 @@ raw nullable addresses and the absent/present owner reference. Strict reply
 parsing must validate that reference without changing global TLBRef semantics.
 Do not place master discovery requests in the wallet message enum or equate
 wire parsing with source authentication or request correlation.
+
+## Historical observations
+
+Keep the active `Arc<dyn StateProvider>`, historical bounds and fallback time on the
+client clone. The builder installs `CachedStateProvider` with its shared cache and
+refresh task. Replacement providers control their own reads and cache statistics.
+Validate identity and bounds before caching. Preserve inclusion height on
+snapshots. Pass the observation height on implicit historical getter requests,
+including after a lazy wrapper loads its state. Explicit request settings win.
+Historical selection uses an exclusive LT and inclusive height. Propagate unsupported
+or failed lookups. `with_state_cursor(StateCursor::Latest)` restores live selection.
+`with_unix_time(None)` restores provider time. Keep these settings independent.
+Install shared providers directly as `Arc<dyn StateProvider>`. Count misses against
+the cache being filled even when a refresh supplies an exact transaction ID.
+Keep application-specific state selection in provider decorators.
+Apply the contract TTL only to live state and latest transaction IDs. Limit
+exact and historical snapshots by capacity. Getter result caching, tree evidence
+and native instance pooling belong to callers. Verify with
+`cargo test -p ton --lib contracts::contract_client`.

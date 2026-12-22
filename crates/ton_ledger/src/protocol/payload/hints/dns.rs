@@ -14,7 +14,7 @@ impl LedgerHintEncode for DnsChangeRecord {
     fn encode_hint(&self, policy: SigningPolicy) -> TonLedgerResult<Hint> {
         let mut output = Vec::new();
         encoding::query_id(&mut output, &self.query_id, policy)?;
-        let is_wallet = self.key.as_slice() == Sha256::digest(b"wallet").as_slice();
+        let is_wallet = self.key.as_slice() == &Sha256::digest(b"wallet")[..];
         output.extend([u8::from(self.record.0.is_some()), u8::from(!is_wallet)]);
         if is_wallet {
             if let Some(record) = &self.record.0 {

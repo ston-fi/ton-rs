@@ -10,7 +10,7 @@ use fastnum::I512;
 use std::str::FromStr;
 use std::sync::LazyLock;
 use tokio_test::{assert_err, assert_ok};
-use ton_core::cell::TonCell;
+use ton_core::cell::{TonCell, TonHash};
 use ton_core::traits::tlb::TLB;
 use ton_core::types::TonAddress;
 
@@ -21,6 +21,46 @@ static BC_CONFIG: LazyLock<EmulBCConfig> = LazyLock::new(|| {
     )))
     .unwrap()
 });
+
+#[test]
+fn test_refresh_c7_reuses_configuration_and_updates_execution_context() -> anyhow::Result<()> {
+    // DROP selector, NOW, RANDSEED, BALANCE INDEX 0, MYADDR, CONFIGROOT HASHCU.
+    let mut code = TonCell::builder();
+    let program = hex::decode("30f823f826f8276f10f828f829f900")?;
+    code.write_bits(&program, program.len() * 8)?;
+    let code = code.build()?.to_boc()?;
+    let read_context =
+        |emulator: &mut TVMEmulator| emulator.emul_get_method(0, TVMStack::EMPTY_BOC)?.into_success()?.stack_parsed();
+
+    let mut initial = TVMEmulatorC7::new(TonAddress::ZERO, BC_CONFIG.clone())?;
+    initial.unix_time = 1_700_000_000;
+    let mut reused = TVMEmulator::new(&code, TonCell::EMPTY_BOC, &initial)?;
+    let before = read_context(&mut reused)?;
+
+    let updated = TVMEmulatorC7 {
+        address: TonAddress::from_str("Ef8CmPZLxWB-9ypeGdGhEqA6ZNLBFUwnqXPH2eUQd_MzbGh_")?,
+        unix_time: initial.unix_time + 60,
+        balance: 123_456,
+        rand_seed: TonHash::from_slice(&[42; 32])?,
+        config: initial.config.clone(),
+    };
+    let mut fresh = TVMEmulator::new(&code, TonCell::EMPTY_BOC, &updated)?;
+    let expected = read_context(&mut fresh)?;
+    assert_ne!(before, expected);
+
+    // Supply a different network configuration. Only set_c7 should install it.
+    let params = TonCell::from_boc_hex(include_str!("../../../resources/tests/config_46991999.hex"))?;
+    let other_config = EmulBCConfig::from_boc(&params.refs()[0].to_boc()?)?;
+    let replacement = TVMEmulatorC7 {
+        config: other_config,
+        ..updated
+    };
+    reused.refresh_c7(&replacement)?;
+    assert_eq!(read_context(&mut reused)?, expected);
+    reused.set_c7(&replacement)?;
+    assert_ne!(read_context(&mut reused)?, expected);
+    Ok(())
+}
 
 #[test]
 fn test_tvm_emulator_get_wallet_address() -> anyhow::Result<()> {

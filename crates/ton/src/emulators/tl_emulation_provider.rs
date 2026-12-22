@@ -1,7 +1,7 @@
 use crate::emulators::emul_bc_config::EmulBCConfig;
 use crate::emulators::emulator_pool::{EmulatorPool, TVMGetMethodTask};
 use crate::emulators::tvm_emulator::{TVMEmulatorC7, TVMState};
-use crate::errors::{TonError, TonResult};
+use crate::errors::{TonError, TonResult, preserve_ton_error};
 use crate::libs_dict::LibsDict;
 use crate::tl_client::{TLClient, TLClientTrait};
 use async_trait::async_trait;
@@ -19,6 +19,10 @@ use ton_core::traits::emulation_provider::{
 use ton_core::traits::tlb::TLB;
 
 /// Native tonlib implementation of [`EmulationProvider`].
+///
+/// Honors [`EmulatorGetMethodRequest::unix_time`] for TVM NOW. This provider
+/// reuses its cached blockchain configuration and ignores
+/// [`EmulatorGetMethodRequest::config_mc_seqno`].
 #[derive(Clone)]
 pub struct TLEmulationProvider {
     client: TLClient,
@@ -162,7 +166,10 @@ impl TLEmulationProvider {
             })
             .await?
             .clone();
-        let unix_time = SystemTime::now().duration_since(UNIX_EPOCH).map_err(TonCoreError::from)?.as_secs() as u32;
+        let unix_time = match request.unix_time {
+            Some(time) => time,
+            None => SystemTime::now().duration_since(UNIX_EPOCH).map_err(TonCoreError::from)?.as_secs() as u32,
+        };
         let mut task = TVMGetMethodTask {
             state: TVMState {
                 code_boc: code_boc.clone(),
@@ -298,8 +305,4 @@ impl EmulationProvider for TLEmulationProvider {
         };
         result.map_err(preserve_ton_error)
     }
-}
-
-fn preserve_ton_error(error: TonError) -> TonCoreError {
-    TonCoreError::BoxedError(Box::new(error))
 }

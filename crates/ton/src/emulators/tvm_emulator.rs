@@ -70,6 +70,24 @@ impl TVMEmulator {
         }
     }
 
+    /// Refreshes C7 so an existing emulator can be reused without decoding and installing
+    /// blockchain configuration again. Updates address, time, balance and random seed while
+    /// preserving the installed configuration. `c7.config` is ignored: callers must ensure
+    /// the installed configuration is appropriate for the next execution. Use [`Self::set_c7`]
+    /// when the blockchain configuration must also change.
+    pub fn refresh_c7(&mut self, c7: &TVMEmulatorC7) -> TonResult<()> {
+        let address = CString::new(c7.address.to_hex().as_bytes())?;
+        let seed = CString::new(c7.rand_seed.to_hex().as_bytes())?;
+        // Upstream set_c7 retains its configuration when config_boc is null.
+        let success = unsafe {
+            tvm_emulator_set_c7(self.ptr, address.as_ptr(), c7.unix_time, c7.balance, seed.as_ptr(), std::ptr::null())
+        };
+        match success {
+            true => Ok(()),
+            false => set_param_failed("c7"),
+        }
+    }
+
     pub fn set_debug_enabled(&mut self, enabled: bool) -> TonResult<()> {
         let success = unsafe { tvm_emulator_set_debug_enabled(self.ptr, enabled as i32) };
         match success {

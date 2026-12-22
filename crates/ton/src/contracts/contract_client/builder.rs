@@ -1,6 +1,6 @@
 use crate::contracts::ContractClient;
-use crate::contracts::contract_client::Inner;
-use crate::contracts::contract_client::contract_client_cache::ContractClientCache;
+use crate::contracts::contract_client::contract_client_cache::CachedStateProvider;
+use crate::contracts::contract_client::{Inner, StateCursor};
 use crate::errors::TonResult;
 use derive_setters::Setters;
 use std::sync::Arc;
@@ -18,6 +18,8 @@ pub struct Builder {
     pub(super) tvm_emulation_timeout: Duration,
     pub(super) refresh_loop_idle_on_error: Duration,
     pub(super) contract_cache_capacity: u64,
+    /// Expiration for live state and latest transaction IDs. Exact and historical
+    /// snapshots are retained up to the configured capacity.
     pub(super) contract_cache_ttl: Duration,
 }
 
@@ -43,16 +45,18 @@ impl Builder {
     ///
     /// Panics if state caches are enabled outside a Tokio runtime.
     pub fn build(self) -> TonResult<ContractClient> {
-        let cache = ContractClientCache::new(&self)?;
         let inner = Inner {
+            state_provider: Arc::new(CachedStateProvider::new(&self)),
+            unix_time: None,
+            state_cursor: StateCursor::Latest,
             emulation_provider: self.emulation_provider,
             emulation_timeout: self.tvm_emulation_timeout,
-            cache,
         };
         Ok(ContractClient { inner: Arc::new(inner) })
     }
 
-    /// Enables default contract-state caching and refresh; emulator caches are unchanged.
+    /// Enables 5,000 entries per cache. Live entries expire after five minutes.
+    /// Exact and historical snapshots have no time limit. Emulator caches are unchanged.
     pub fn with_default_caches(mut self) -> Self {
         self.contract_cache_capacity = 5_000;
         self.contract_cache_ttl = Duration::from_secs(300);

@@ -16,14 +16,18 @@ exhaustive when their complete shape is the protocol contract. Non-exhaustive
 structs require a public construction path.
 
 Provider implementations must return exact requested transaction state and
-stable cache-invalidation deltas. `EmulationProvider` owns execution; it declares
-whether address-based state must be resolved by the caller.
+stable cache-invalidation deltas.
+Providers without cache statistics inherit the empty `cache_stats()` default.
+Historical reads return the transaction's inclusion height. `EmulationProvider` owns execution; it declares
+whether address-based state must be resolved by the caller. Document support for
+optional request time and configuration height. Preserve provider defaults
+when these fields are absent.
 
 Downstream setup:
 
 ```toml
 [dependencies]
-ton_core = "0.3"
+ton_core = "0.3.13"
 ```
 
 Enable `serde` only when serialization support is needed. Start validation with
@@ -122,3 +126,9 @@ Use `traits::state_provider::StateProvider` and
 With feature `serde`, `ton_core::serde` supplies `#[serde(with = "...")]`
 modules for hash hex/base64, address hex/base64, optional values, and transaction
 IDs. See `src/serde.rs`; JSON helpers do not change TL-B address encoding.
+
+`StateProvider::load_state_at(address, before_lt, mc_seqno)` selects the latest account
+transaction strictly below LT and included no later than the requested height.
+Return its post-state with transaction inclusion metadata. Default is an unsupported
+error; never implement this by ignoring the bounds or falling back to latest.
+Historical callers require this capability only for implicit observation reads.
