@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Other
 
+- release ([#256](https://github.com/ston-fi/ton-rs/pull/256))
+- Update Rust dependencies, migrate derive parsing to syn 3 and refresh agent guides ([#258](https://github.com/ston-fi/ton-rs/pull/258))
+
+## [0.4.15](https://github.com/ston-fi/ton-rs/compare/ton-v0.4.14...ton-v0.4.15) - 2026-12-25
+
+### Other
+
 - Update Rust dependencies, migrate derive parsing to syn 3 and refresh agent guides ([#258](https://github.com/ston-fi/ton-rs/pull/258))
 
 ## [0.4.14](https://github.com/ston-fi/ton-rs/compare/ton-v0.4.13...ton-v0.4.14) - 2026-12-22
