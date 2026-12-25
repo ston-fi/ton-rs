@@ -133,6 +133,9 @@ storage use `ton_contract!(CounterContract<Storage>: CounterMethods)` with a
 
 ## Maintaining macros
 
+Use `src/attributes.rs` for derive options. Preserve both `key = value` and
+`key(value)` syntax, bare boolean flags and duplicate checks across attributes.
+
 Use `rust-library-review` for public macro syntax or generated API changes.
 Generated paths must resolve when crates are renamed. Preserve existing
 attributes and diagnostics unless a breaking change is documented. Keep parsing

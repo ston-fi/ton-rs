@@ -1,24 +1,10 @@
+use crate::attributes::{flag, parse_options, value};
 use crate::tlb_derive_enum::tlb_derive_enum;
 use crate::tlb_derive_struct::tlb_derive_struct;
 use proc_macro_crate::{FoundCrate, crate_name};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{Data, Expr};
-
-#[derive(deluxe::ExtractAttributes)]
-#[deluxe(attributes(tlb))]
-pub(crate) struct TLBHeaderAttrs {
-    pub(crate) prefix: Option<Expr>,       // expression (const, literal, path, etc.)
-    pub(crate) bits_len: Option<Expr>,     // expression (const, literal, path, etc.)
-    pub(crate) ensure_empty: Option<bool>, // use false as default
-}
-
-#[derive(deluxe::ExtractAttributes)]
-#[deluxe(attributes(tlb))]
-pub(crate) struct TLBFieldAttrs {
-    pub(crate) bits_len: Option<u32>, // alias for ConstLen adapter
-    pub(crate) adapter: Option<String>,
-}
 
 fn strip_defaults(mut generics: syn::Generics) -> syn::Generics {
     for param in generics.params.iter_mut() {
@@ -48,12 +34,27 @@ fn add_tlb_bounds(mut generics: syn::Generics, crate_path: &TokenStream) -> syn:
 }
 
 pub(crate) fn tlb_derive_impl(input: proc_macro::TokenStream) -> TokenStream {
-    let mut input = syn::parse::<syn::DeriveInput>(input).unwrap();
-    // Extract a description, modifying `input.attrs` to remove the matched attributes.
-    let header_attrs: TLBHeaderAttrs = match deluxe::extract_attributes(&mut input) {
-        Ok(desc) => desc,
-        Err(e) => return e.into_compile_error(),
+    let mut input = match syn::parse::<syn::DeriveInput>(input) {
+        Ok(input) => input,
+        Err(err) => return err.into_compile_error(),
     };
+    let mut prefix = None;
+    let mut bits_len = None;
+    let mut ensure_empty = false;
+    if let Err(err) = parse_options(&input.attrs, "tlb", |meta| {
+        if meta.path.is_ident("prefix") {
+            prefix = Some(value::<Expr>(meta)?);
+        } else if meta.path.is_ident("bits_len") {
+            bits_len = Some(value::<Expr>(meta)?);
+        } else if meta.path.is_ident("ensure_empty") {
+            ensure_empty = flag(meta)?;
+        } else {
+            return Err(meta.error("expected `prefix`, `bits_len` or `ensure_empty`"));
+        }
+        Ok(())
+    }) {
+        return err.into_compile_error();
+    }
 
     let crate_path = if let Ok(ton_core_crate) = crate_name("ton_core") {
         match ton_core_crate {
@@ -83,16 +84,19 @@ pub(crate) fn tlb_derive_impl(input: proc_macro::TokenStream) -> TokenStream {
     let (impl_generics, _, where_clause) = generics_for_impl.split_for_impl();
 
     let (read_def_tokens, write_def_tokens, extra_impl_tokens) = match &mut input.data {
-        Data::Struct(data) => tlb_derive_struct(&header_attrs, data),
+        Data::Struct(data) => match tlb_derive_struct(ensure_empty, data) {
+            Ok(tokens) => tokens,
+            Err(err) => return err.into_compile_error(),
+        },
         Data::Enum(data) => tlb_derive_enum(&crate_path, ident, data, &input.generics),
         _ => panic!("TLB derive macros only supports structs and enums"),
     };
 
-    let prefix_expr: TokenStream = match &header_attrs.prefix {
+    let prefix_expr: TokenStream = match &prefix {
         Some(e) => quote!(#e as usize),
         None => quote!(0),
     };
-    let bits_len_expr: TokenStream = match &header_attrs.bits_len {
+    let bits_len_expr: TokenStream = match &bits_len {
         Some(e) => quote!(#e),
         None => quote!(0),
     };

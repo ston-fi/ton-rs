@@ -1,5 +1,6 @@
 //! Procedural macros for TON TLB types and contract get methods.
 
+mod attributes;
 mod from_tvm_stack_derive;
 mod tlb_derive;
 mod tlb_derive_enum;
@@ -7,11 +8,9 @@ mod tlb_derive_struct;
 mod ton_methods;
 mod utils;
 
+use crate::from_tvm_stack_derive::from_tvm_stack_derive_impl;
+use crate::tlb_derive::tlb_derive_impl;
 use crate::ton_methods::ton_methods_impl;
-use crate::{
-    from_tvm_stack_derive::from_tvm_stack_derive_impl,
-    tlb_derive::{TLBHeaderAttrs, tlb_derive_impl},
-};
 use proc_macro::TokenStream;
 
 /// Automatic `TLB` implementation

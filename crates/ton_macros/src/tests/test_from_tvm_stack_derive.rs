@@ -23,6 +23,8 @@ fn test_field_adapter_reports_invalid_or_unknown_options() {
         syn::parse_quote!(#[from_tvm_stack(adapter = "not valid Rust!")] value: u8),
         syn::parse_quote!(#[from_tvm_stack(adaptor = InternalAddress)] value: Address),
         syn::parse_quote!(#[from_tvm_stack(adapter = InternalAddress, adapter = NullableAddress)] value: Address),
+        syn::parse_quote!(#[from_tvm_stack(adapter = InternalAddress)] #[from_tvm_stack(adapter = NullableAddress)] value: Address),
+        syn::parse_quote!(#[from_tvm_stack(adapter(InternalAddress, NullableAddress))] value: Address),
     ] {
         assert!(field_adapter(&field).is_err());
     }

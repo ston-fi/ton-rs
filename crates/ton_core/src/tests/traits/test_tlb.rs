@@ -50,6 +50,23 @@ fn test_tlb_derive_const_prefix() -> anyhow::Result<()> {
 }
 
 #[test]
+fn test_tlb_derive_split_options_and_strict_width() -> anyhow::Result<()> {
+    use crate::types::tlb_core::adapters::ConstLen;
+
+    #[derive(TLB)]
+    #[tlb(prefix(0b10), bits_len = 2)]
+    #[tlb(ensure_empty)]
+    struct Tagged(#[tlb(bits_len(3))] u8);
+
+    let cell = Tagged(5).to_cell()?;
+    assert_eq!(cell.data_len_bits(), 5);
+    assert_eq!(cell.parser().read_num::<u8>(5)?, 0b10101);
+    assert_eq!(Tagged::from_cell(&cell)?.0, 5);
+    assert!(Tagged::from_cell(&0b10101000u8.to_cell()?).is_err());
+    Ok(())
+}
+
+#[test]
 fn test_failing_definition_read_restores_refs() -> anyhow::Result<()> {
     let valid = FailingTLBObjWithRef(0);
     let cell = valid.to_cell()?;

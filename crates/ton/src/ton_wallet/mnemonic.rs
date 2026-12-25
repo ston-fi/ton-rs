@@ -135,7 +135,7 @@ fn to_entropy(words: &[String], password: Option<&String>) -> Result<Zeroizing<V
         }
         phrase.push_str(word);
     }
-    let mut mac = Hmac::<Sha512>::new_from_slice(phrase.as_bytes())?;
+    let mut mac = Hmac::<sha2_0_10::Sha512>::new_from_slice(phrase.as_bytes())?;
     if let Some(s) = password {
         mac.update(s.as_bytes());
     }

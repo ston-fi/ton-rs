@@ -1,26 +1,27 @@
+use crate::attributes::{flag, parse_options, value};
 use crate::utils::crate_name_or_panic;
 use proc_macro2::TokenStream;
 use quote::quote;
 
-#[derive(deluxe::ExtractAttributes)]
-#[deluxe(attributes(from_tvm_stack))]
-struct HeaderAttributes {
-    ensure_empty: Option<bool>, // use false as default
-    allow_extra: Option<bool>,  // use false as default
-}
-
-#[derive(deluxe::ExtractAttributes)]
-#[deluxe(attributes(from_tvm_stack))]
-struct FieldAttributes {
-    adapter: Option<syn::Expr>,
-}
-
 pub fn from_tvm_stack_derive_impl(input: proc_macro::TokenStream) -> TokenStream {
-    let mut input = syn::parse::<syn::DeriveInput>(input).unwrap();
-    let header_attrs: HeaderAttributes = match deluxe::extract_attributes(&mut input) {
-        Ok(desc) => desc,
-        Err(e) => return e.into_compile_error(),
+    let input = match syn::parse::<syn::DeriveInput>(input) {
+        Ok(input) => input,
+        Err(err) => return err.into_compile_error(),
     };
+    let mut ensure_empty = false;
+    let mut allow_extra = false;
+    if let Err(err) = parse_options(&input.attrs, "from_tvm_stack", |meta| {
+        if meta.path.is_ident("ensure_empty") {
+            ensure_empty = flag(meta)?;
+        } else if meta.path.is_ident("allow_extra") {
+            allow_extra = flag(meta)?;
+        } else {
+            return Err(meta.error("expected `ensure_empty` or `allow_extra`"));
+        }
+        Ok(())
+    }) {
+        return err.into_compile_error();
+    }
 
     let crate_path = crate_name_or_panic("ton");
 
@@ -63,12 +64,12 @@ pub fn from_tvm_stack_derive_impl(input: proc_macro::TokenStream) -> TokenStream
         assigns.push(quote! { let #name: #ty = #value; });
     }
 
-    let ensure_empty = if header_attrs.ensure_empty.unwrap_or(false) {
+    let ensure_empty = if ensure_empty {
         quote! {stack.ensure_empty()?;}
     } else {
         quote! {}
     };
-    let drop_extra = if header_attrs.allow_extra.unwrap_or(false) {
+    let drop_extra = if allow_extra {
         quote! {
             while stack.len() > #members_count {
                 let _ = stack.pop_checked()?;
@@ -99,9 +100,15 @@ pub fn from_tvm_stack_derive_impl(input: proc_macro::TokenStream) -> TokenStream
 }
 
 fn field_adapter(field: &syn::Field) -> syn::Result<Option<syn::Expr>> {
-    let mut attrs = field.attrs.clone();
-    let attrs: FieldAttributes = deluxe::extract_attributes(&mut attrs)?;
-    match attrs.adapter {
+    let mut adapter = None;
+    parse_options(&field.attrs, "from_tvm_stack", |meta| {
+        if !meta.path.is_ident("adapter") {
+            return Err(meta.error("expected `adapter`"));
+        }
+        adapter = Some(value(meta)?);
+        Ok(())
+    })?;
+    match adapter {
         // Accept the quoted expressions used by TLB field adapters as well.
         Some(syn::Expr::Lit(syn::ExprLit {
             lit: syn::Lit::Str(value),
