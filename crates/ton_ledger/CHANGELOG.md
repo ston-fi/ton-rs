@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.6](https://github.com/ston-fi/ton-rs/compare/ton_ledger-v0.1.5...ton_ledger-v0.1.6) - 2026-12-25
+
+### Other
+
+- Update Rust dependencies, migrate derive parsing to syn 3 and refresh agent guides ([#258](https://github.com/ston-fi/ton-rs/pull/258))
+
 ## [0.1.5](https://github.com/ston-fi/ton-rs/compare/ton_ledger-v0.1.4...ton_ledger-v0.1.5) - 2026-12-22
 
 ### Added
