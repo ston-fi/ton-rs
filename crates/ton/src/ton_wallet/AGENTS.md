@@ -1,26 +1,37 @@
-# Wallet module guide
+# Software wallets
 
-This module derives wallet addresses, encodes wallet data and external request
-bodies, and signs them with Ed25519 keys.
+Use `ton::ton_wallet::TonWallet` for software signing. Ledger signing belongs
+in `ton_ledger`. This guide also covers `src/ton_wallet.rs`.
 
-Each wallet contract has its own code, initial-data layout, request layout,
-signature position, limits, and default subwallet ID. Treat all of these as wire
-contracts. Do not model a wallet as `WalletVersion` unless one immutable version
-fully describes its code, initial data, address derivation, and signing behavior.
+## Construct and sign
 
-`TonWallet` is constructed through `new`, `new_with_creds`, or
-`new_with_params`; its non-exhaustive fields are readable state, not a preferred
-literal-construction API. New wallet support must update code resources, data and
-message TLB types, version dispatch, address/signature vectors, README guidance,
-and package contents together.
+- Use `TonWallet::new` for a key pair, `new_with_creds` for mnemonic credentials,
+  or `new_with_params` for an explicit workchain and wallet ID. V5R1 has its own
+  default ID. Never log mnemonic words, passwords or key bytes. Callers own
+  any copies they retain.
+- `create_ext_in_msg(int_msgs, seqno, expire_at, add_state_init)` combines body
+  construction, signing and wrapping. The lower-level `create_ext_in_body`
+  takes **expiry before seqno**. Both are `u32`, so swapping them compiles.
+- Preserve the unsigned body hash and version-specific signature placement.
+  V5R1 appends the signature. V2, V3 and V4 prepend it. Check the actual
+  dispatch in `src/ton_wallet/wallet_version.rs` for supported operations.
 
-For V5R1 relayed sends, use `WalletV5IntMsgBody::read_signed(&mut cell.parser())`.
-Use `WalletV5ExtMsgBody::read_signed` for external requests. Both consume a
-complete signed body. Plain `TLB::read` leaves the signature unread.
-Keep the prefixes distinct and share strict `InnerRequest` parsing for both
-paths. Accept at most 255 sends and reject extension actions and list tails.
-Verify with `cargo test -p ton --lib wallet_v5`.
+## Decode signed V5R1 bodies
 
-Tests must prove upstream-compatible address derivation and signed BOC layout.
-Use external-chain fixtures only when a deterministic vector cannot prove the
-contract.
+Use `WalletV5IntMsgBody::read_signed(&mut cell.parser())` for a relayed request
+and `WalletV5ExtMsgBody::read_signed` for an external one. These consume the
+complete body and return the request and signature without authenticating it.
+Plain `TLB::read` leaves the signature unread.
+
+Keep the prefixes distinct and share strict `InnerRequest` parsing. Preserve
+send order and modes. Reject more than 255 sends, extension actions, malformed
+lists, truncated signatures and trailing bits or references.
+
+## Extend and verify
+
+Add a `WalletVersion` only when one immutable version describes code, initial
+data, address derivation and signing. Update code resources, data and message
+types, version dispatch, documentation and package contents together. Verify
+address derivation and signed BOCs against deterministic independent vectors.
+Run `cargo test -p ton --lib ton_wallet` or narrow to
+`cargo test -p ton --lib wallet_v5` for V5R1 codecs.

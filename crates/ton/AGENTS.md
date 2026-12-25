@@ -1,84 +1,107 @@
-# `ton` crate guide
+# `ton` · messages, contracts, clients and wallets
 
-`ton` is the public high-level crate. It owns TON block schemas, contract
-wrappers, wallet message construction, lite-client networking, and optional
-tonlib emulation.
+Use `ton::ton_core` for core types and derives when depending only on `ton`.
+The `ton` manifest enables `ton_core/serde` even without native features.
+See the resolved `ton_core` and `ton_macros` guides for field codecs, derive
+attributes and typed get methods. Keep public paths module-qualified.
 
-Use `rust-library-review` for every non-trivial change.
+| Need | Entry point | Required feature |
+| --- | --- | --- |
+| Messages, transactions, state init, TVM stacks | `block_tlb` | None |
+| Dictionaries and shard trees | `tlb_adapters` | None |
+| TEP wrappers, metadata, custom providers, TVM programs | `contracts`, `tvm_methods` | None |
+| Software wallets and V5R1 signed bodies | [ton_wallet](src/ton_wallet/AGENTS.md) | None |
+| ADNL lite client | `lite_client` | `lite-client` |
+| Native tonlib clients and emulators | `tl_client`, `emulators` | `tonlibjson` (includes `lite-client`) |
 
-## Public paths
+## Contracts and emulation
 
-- `block_tlb`: protocol wire types. Preserve prefixes, order, and layout.
-- `contracts`: provider-neutral wrappers and TEP-specific modules.
-- `tvm_methods`: named operations implemented as small TVM programs through `ContractClient`.
-- `ton_wallet`: keys, wallet data, code, signing, and external messages.
-- `lite_client`: enabled by `lite-client`.
-- `tl_client` and `emulators`: enabled by `tonlibjson`.
+- Check `src/contracts/tep/` for Jetton, NFT, SBT and wallet schemas first.
+  Use paths such as `contracts::tep::jetton::jetton_master_contract::JettonMasterContract`.
+  Use `contracts::tep::snake_data::SnakeData` for byte-aligned snakes. For IPFS,
+  configure `contracts::tep::metadata::meta_loader::MetaLoader` via
+  `MetaLoader::builder().with_ipfs_base_url(...)` for a dedicated gateway.
+  Semi-chain metadata can fall back to on-chain fields. Use
+  `with_semichain_external_metadata_required(true)` to require the external document.
+- Use `#[ton_methods]` with `ton_contract!(Name<Storage>: Methods)` for typed
+  getters. `TonContract::new` is synchronous and lazy. `load_state` and
+  `load_parsed_data` retain state for subsequent emulation.
+- Build with `ContractClient::builder(state_provider, emulation_provider)?.build()?`.
+  Use `ContractClient::emulate_get_method` for raw execution against an address
+  or supplied snapshot. Preserve typed errors, VM exit codes and diagnostics.
+  For `tvm_methods::calculate_forward_fee`, exclude the root cell and its bits
+  from counts. The result is the total before the action-fee split.
+- Keep TEP-89 discovery requests in their Jetton modules outside the wallet
+  message enum. Preserve raw nullable addresses and the optional owner reference.
+  `JettonTakeWalletAddressMsg::from_cell_strict` checks root and owner tails
+  locally. Callers must authenticate the sender and correlate the query ID.
 
-Prefer module-qualified APIs such as
-`contracts::tep::jetton::jetton_master_contract::JettonMasterContract`. Do not
-restore removed glob re-exports.
+### State selection and getter time
 
-Open errors, enums, get-method results, decoded responses, and snapshots should
-be `#[non_exhaustive]`. Fixed wire-format request/data structs stay exhaustive
-when callers build them directly and a field addition would change their BOC or
-JSON schema. Provide construction APIs before making a struct non-exhaustive.
+`with_state_cursor` and `with_unix_time` each return a clone that shares providers
+and preserves the other setting. Reset with `StateCursor::Latest` and
+`with_unix_time(None)`.
 
-`ContractClient` owns state caching and composes separate `StateProvider` and
-`EmulationProvider` implementations. State-cache refresh needs Tokio. Native
-emulator data caches belong to the emulation provider, not `ContractClient`.
+| Request | State selection | Default configuration height |
+| --- | --- | --- |
+| Implicit, latest | Resolve via the client if `requires_resolved_state()`, otherwise the executor can resolve the getter address | Provider's choice |
+| Implicit, `StateCursor::Historical { before_lt, mc_seqno }` | `load_state_at` with `lt < before_lt` and `inclusion_height <= mc_seqno` | Cursor `mc_seqno`, even after a lazy wrapper loads state |
+| Explicit transaction ID or supplied snapshot | Keep that exact state | Provider's choice |
 
-Errors must remain typed; preserve emulator exit codes and raw diagnostics.
-Avoid `unwrap`, `expect`, and panic-driven production paths.
+Preserve the transaction's inclusion height on the snapshot. Explicit request
+`config_mc_seqno` and `unix_time` override defaults. Propagate unsupported reads
+and failures. `TLStateProvider` inherits the unsupported `load_state_at` default.
+`TLEmulationProvider` honors `unix_time` but uses its own cached configuration.
+Historical replay needs providers that support the requested context.
 
-`contracts::tep::metadata::meta_loader::MetaLoader` uses the IPFS Foundation's best-effort public gateway by
-default. Production consumers should configure a self-hosted or dedicated gateway through the builder.
+### Caches and provider replacement
 
-Downstream setup:
+- The builder installs `CachedStateProvider`. Capacity zero disables caching.
+  Call `with_default_caches()` before `build()` to enable it. Build inside
+  Tokio when enabled, since cache refresh spawns a task. Dropping the client
+  can leave an in-flight provider call running.
+- Validate identity and bounds before insertion. Apply TTL only to live state
+  and latest transaction IDs. Limit exact and historical entries by capacity.
+  Coalesce concurrent historical loads and leave failures retryable. Charge
+  misses to the cache being filled even when refresh supplies an exact ID.
+- Use `client.state_provider()` as a decorator's fallback. Installing an
+  `Arc<dyn StateProvider>` via `with_state_provider` adds no cache or task.
+  The active provider controls reads and statistics. `with_emulation_provider`
+  replaces only the executor. Native library caches belong to
+  `emulators::tl_emulation_provider::TLEmulationProvider`. Keep application
+  selection rules, getter result caches, tree evidence and instance pooling in callers.
 
-```toml
-[dependencies]
-ton = "0.4"
-```
+## TVM stack conversions
 
-Enable `lite-client` for native ADNL access or `tonlibjson` for tonlib clients
-and emulators. Custom providers need neither feature.
+Declare result fields in logical order. `TVMStack` pops from the end and
+reverses serialized order on read. See `src/block_tlb/tvm_types/`.
 
-Run the root fast/full validation commands. For crate-only iteration, start with
-`cargo test -p ton --lib --all-features` and strict crate Rustdoc/Clippy.
+- `ToTVMStack` accepts native integers without first narrowing to i64.
+  For internal addresses, `MsgAddressInt` preserves variable, anycast and
+  internal zero forms as a Slice. Plain `TonAddress` encodes zero as `addr_none`.
+- `FromTVMStack` for `MsgAddressInt` rejects TVM NULL, external addresses and
+  `addr_none`. For a standard internal address encoded in a Cell or Slice,
+  use `#[from_tvm_stack(adapter = InternalAddress)]` on a derived field.
+- `TLBRef<TonCell>` wraps one Cell or CellSlice directly. `Option<T>` handles
+  TVM NULL. Arbitrary `TLBRef<T>` records need their own conversion.
 
-## Downstream helpers to check before writing your own
+## Dictionaries
 
-Paths below are relative to this crate. Read the resolved `ton_core` and
-`ton_macros` packages' `AGENTS.md` for address adapters, `TLB` attributes
-(`bits_len`, `adapter`, `ensure_empty`), and typed stack/get-method macros.
-With only a `ton` dependency, core types and derives are available through the
-existing `ton::ton_core` path; dictionaries belong in `ton::tlb_adapters`.
+Use `std::collections::HashMap` with `#[tlb(adapter = "...")]`. Import adapters
+from `ton::tlb_adapters`. See `src/tlb_adapters/dict/` for implementations.
+Choose by schema, even when the current map is nonempty.
 
-### Dictionaries
-
-Keep application fields as `std::collections::HashMap` and select the wire
-adapter with `#[tlb(adapter = "...")]`. All names below are public through
-`ton::tlb_adapters`; implementation files are in `src/tlb_adapters/dict/`.
-The attribute is `tlb`, not the legacy `tlb_derive` spelling in some older
-dictionary comments.
-
-- `TLBHashMapE<KA, VA>::new(key_bits_len)` implements `HashmapE`: a presence bit
-  and, when nonempty, a referenced dictionary. An empty map writes a zero bit.
-- `TLBHashMap<KA, VA>::new(key_bits_len)` implements the inline dictionary
-  without a presence bit and cannot write an empty map. Choose from the schema,
-  not just whether the current Rust map happens to be empty.
-- Keys: `DictKeyAdapterUint<T>`, `DictKeyAdapterInt<KEY_BITS_LEN, T>`,
-  `DictKeyAdapterTonHash`, `DictKeyAdapterMsgAddress`,
-  `DictKeyAdapterTonAddress`, and `DictKeyAdapterString`. Match key encoding
-  and width to the schema. For signed keys, the const width must match the
-  dictionary constructor's width. Address key adapters have their own codecs;
-  do not assume they use `InternalAddress` semantics.
-- Values: `DictValAdapterTLB<T>` uses `T: TLB` (including `TLBRef<T>` for `^T`),
-  while `DictValAdapterNum<T, BITS_LEN>` encodes a fixed-width number.
-- Implement `DictKeyAdapter` or `DictValAdapter` only for a missing encoding;
-  reuse the dictionary tree/label implementation. `BinTree<VA>` is also
-  available for the distinct shard binary-tree format.
+- `TLBHashMapE` writes a presence bit and a reference for a nonempty dictionary.
+  An empty map writes just a zero bit. `TLBHashMap` writes an inline dictionary
+  without a presence bit and rejects empty maps.
+- Match key encoding and width. `DictKeyAdapterInt<KEY_BITS_LEN, T>` requires
+  the same width in the constructor. Also check `DictKeyAdapterUint<T>`,
+  `DictKeyAdapterTonHash`, `DictKeyAdapterString`, `DictKeyAdapterMsgAddress`
+  and `DictKeyAdapterTonAddress`. Address keys have their own wire conventions.
+- Use `DictValAdapterTLB<T>` for `T: TLB` (including `TLBRef<T>` for `^T`) or
+  `DictValAdapterNum<T, BITS_LEN>` for fixed-width numbers.
+- Extend `DictKeyAdapter` or `DictValAdapter` only for missing encodings.
+  Reuse tree and label handling. Shard binary trees use `BinTree<VA>`.
 
 ```rust
 use std::collections::HashMap;
@@ -100,85 +123,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-For real schemas see `src/block_tlb/state_init.rs` and for boundary fixtures
-see `src/tests/test_dictionary.rs`. The repository's
-`examples/ton_types_tlb_build_dict_large.rs` demonstrates dictionary assembly.
+See `src/block_tlb/state_init.rs` and `src/tests/test_dictionary.rs`. Reject
+out-of-range signed keys before two's complement conversion. Bound each label
+by the remaining width, including inside forks. Accept valid short, long and
+same labels, including zero-length labels. Return typed errors for invalid keys
+and labels.
 
-### TVM stack conversions
+## Checks
 
-`block_tlb::ToTVMStack` supports `MsgAddressInt` as a Slice, preserving standard,
-variable, anycast and literal-zero internal addresses. No argument attributes
-are needed in `ton_methods`. Plain TonAddress keeps its existing zero-to-addr_none
-encoding. Result fields can select a TLB adapter with
-`#[from_tvm_stack(adapter = InternalAddress)]`; see the macro guide for Cell/Slice
-and TVM NULL behavior.
+Start with `cargo test -p ton --lib`. For focused work append a filter such as
+`contracts::contract_client`, `test_dictionary` or `tvm_methods`. Add
+`--features lite-client` or `--features tonlibjson` for the relevant gated code.
+Use `cargo test -p ton --doc` for Rustdoc examples. The separate `--test init`
+target includes network tests.
 
-`block_tlb::ToTVMStack` supports native Rust integers without narrowing to i64;
-existing i64 and bool packing is unchanged. `FromTVMStack` supports
-`MsgAddressInt`, rejecting TVM NULL, addr_none and external addresses while
-preserving standard/variable internal forms. `TLBRef<TonCell>` consumes one
-Cell or CellSlice entry and wraps it without adding a reference layer. These
-fields can be used directly in `FromTVMStack` derives. Optional referenced cells
-use the existing `Option<T>` NULL handling. This conversion is specific to raw
-cells; it does not infer how arbitrary `TLBRef<T>` records map to stack items.
-
-### Contracts, standard messages, and metadata
-
-- Use `ton_contract!(Name<Storage>: Methods)` and `#[ton_methods]` before
-  implementing `TonContract` and stack packing manually. The `ton_macros` guide
-  documents exact-name/numeric-selector overrides and `FromTVMStack` strictness flags.
-- Use `contracts::ContractClient::builder(state_provider, emulation_provider)`
-  for custom provider integration. Core `StateProvider`/`EmulationProvider`
-  traits let wrappers work without native features. `TonContract::new` is
-  synchronous and lazy; `load_state`/`load_parsed_data` perform loading.
-- `with_default_caches()` on the client configures state caches and needs an
-  active Tokio runtime. Native emulator library caches are configured separately
-  on `emulators::tl_emulation_provider::TLEmulationProvider` (`tonlibjson`).
-- Search `src/block_tlb/` for existing message, transaction, state-init and TVM
-  types; search `src/contracts/tep/` for Jetton/NFT/SBT messages, wrappers and
-  result records before copying schemas or opcodes into another project.
-- `contracts::tep::snake_data::SnakeData` handles byte-aligned snake data;
-  `contracts::tep::metadata` owns metadata content/fields and `MetaLoader`.
-  Check these before implementing cell-chain string parsing or metadata loading.
-- Software wallet identity/message signing belongs to `ton_wallet::TonWallet`;
-  reuse its version-specific implementation. Hardware signing belongs to
-  `ton_ledger`, which has its own guide and transport lifecycle.
-
-Compile downstream examples with the features actually enabled by the consumer.
-Use deterministic schema/ABI fixtures; do not run network or transfer examples
-as a codec smoke test.
-
-## Dictionary invariants
-
-Signed dictionary key adapters must reject values outside their declared signed
-width before converting to two's complement. Dictionary readers bound every
-label by the remaining key width, including inside forks, and accept all valid
-short, long, and same label encodings, including zero-length labels. Invalid
-keys and labels return typed errors rather than panicking or aliasing keys.
-
-## Jetton discovery
-
-TEP-89 request/reply wire records live in their named Jetton modules. Preserve
-raw nullable addresses and the absent/present owner reference. Strict reply
-parsing must validate that reference without changing global TLBRef semantics.
-Do not place master discovery requests in the wallet message enum or equate
-wire parsing with source authentication or request correlation.
-
-## Historical observations
-
-Keep the active `Arc<dyn StateProvider>`, historical bounds and fallback time on the
-client clone. The builder installs `CachedStateProvider` with its shared cache and
-refresh task. Replacement providers control their own reads and cache statistics.
-Validate identity and bounds before caching. Preserve inclusion height on
-snapshots. Pass the observation height on implicit historical getter requests,
-including after a lazy wrapper loads its state. Explicit request settings win.
-Historical selection uses an exclusive LT and inclusive height. Propagate unsupported
-or failed lookups. `with_state_cursor(StateCursor::Latest)` restores live selection.
-`with_unix_time(None)` restores provider time. Keep these settings independent.
-Install shared providers directly as `Arc<dyn StateProvider>`. Count misses against
-the cache being filled even when a refresh supplies an exact transaction ID.
-Keep application-specific state selection in provider decorators.
-Apply the contract TTL only to live state and latest transaction IDs. Limit
-exact and historical snapshots by capacity. Getter result caching, tree evidence
-and native instance pooling belong to callers. Verify with
-`cargo test -p ton --lib contracts::contract_client`.
+From the workspace, compile native examples with
+`cargo check -p examples --examples --features tonlibjson`. Without that feature,
+`ton_transfer` and `ton_emulate_get_method` skip their native implementations.
