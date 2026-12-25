@@ -34,7 +34,7 @@ tonlib-sys = { version = ">=2026", features = ["with_debug_info"] }
 async-trait = "0.1"
 base64 = "0.22"
 bitstream-io = "4"
-bitvec = "1.0"
+bitvec = "1.1"
 crc = "3"
 fastnum =  { version = "0.7", features = ["numtraits"] }
 hex = "0.4"
@@ -42,7 +42,7 @@ log = "0.4"
 num-bigint = "0.4"
 num-traits = "0.2"
 once_cell = { version = "1", features = ["parking_lot"] }
-sha2 = "0.10"
+sha2 = "0.11"
 thiserror = "2.0"
 
 
@@ -55,25 +55,25 @@ derive_setters = "0.1"
 futures-util = "0.3"
 hmac = "0.12"
 libc = "0.2"
-moka = { version = "0.12", features = ["async-lock", "future", "sync"]}
-ed25519-dalek = "2.2.0"
+moka = { version = "0.12", features = ["future", "sync"] }
+ed25519-dalek = "3"
 parking_lot = "0.12"
-pbkdf2 = { version = "0.12", features = ["simple"] }
-rand = "0.9"
+pbkdf2 = "0.13"
+rand = "0.10"
 reqwest = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde-aux = "4"
 serde_json = "1"
 smallvec = "1"
-strum = { version = "0.27", features = ["derive"] }
+strum = { version = "0.28", features = ["derive"] }
 tokio = { version = "1", features = ["default", "rt", "macros"] }
 tokio-retry = "0.3"
 tokio-tower = "0.6"
 ton_liteapi = "0.2"
 tower = { version = "0.5", features = ["util"] }
 zeroize = "1"
-everscale-types = "0.1.2"
-dashmap = "7.0.0-rc2"
+everscale-types = "0.1"
+dashmap = "6.2"
 
 
 # tests

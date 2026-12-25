@@ -13,14 +13,14 @@ tonlibjson = ["ton/tonlibjson"]
 [dependencies]
 ton_ledger = { path = "../crates/ton_ledger", version = "0.1", default-features = false, optional = true }
 ton = { path = "../crates/ton", version = "0" }
-ton_core = { path = "../crates/ton_core", version = "0" }
+ton_core.workspace = true
 
 hex = "0.4"
-num-bigint = { version = "0.4" }
+num-bigint.workspace = true
 anyhow = "1.0"
 tonlib-core = "0.26"
-tokio = {version = "1.46", features =["rt-multi-thread", "macros", "time"]}
-log4rs = "1.3"
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+log4rs.workspace = true
 log = "0.4"
 async-trait = "0.1"
 zeroize.workspace = true

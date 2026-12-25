@@ -11,21 +11,21 @@ tonunstable=["ton/unstable"]
 
 [dev-dependencies]
 ton = { path = "../crates/ton", version = "0" }
-ton_core = { path = "../crates/ton_core", version = "0" }
+ton_core.workspace = true
 
-base64 = "0.22"
+base64.workspace = true
 fastnum.workspace = true
 num-bigint.workspace = true
-criterion = "0.7"
+criterion = "0.8"
 bitstream-io.workspace = true
 hex = "0.4"
 tokio-test = "0.4"
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
 futures-util.workspace = true
-core_affinity = { version = "0.5" }
+core_affinity = "0.8"
 tonlib-core = "0.26"
-libc = "0.2.176"
-clap = { version = "4.5.51", features = ["derive"] }
+libc.workspace = true
+clap = { version = "4.6", features = ["derive"] }
 
 [[bench]]
 name = "build_empty_cell"

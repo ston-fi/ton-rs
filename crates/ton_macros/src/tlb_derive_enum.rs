@@ -1,6 +1,5 @@
 use convert_case::{Case, Casing};
-use deluxe::____private::Ident;
-use proc_macro2::TokenStream;
+use proc_macro2::{Ident, TokenStream};
 use quote::quote;
 use syn::{DataEnum, Fields};
 

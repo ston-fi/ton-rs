@@ -18,12 +18,11 @@ include = [
 ]
 
 [dependencies]
-convert_case = "0.11"
-deluxe = "0.5"
-proc-macro-crate = "3.3"
+convert_case = "0.12"
+proc-macro-crate = "3.5"
 proc-macro2 = "1.0"
 quote = "1.0"
-syn = { version = "2.0", features = ["full", "extra-traits"] }
+syn = { version = "3", features = ["full", "extra-traits"] }
 
 
 [lib]

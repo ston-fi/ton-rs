@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Parse `TLB` and `FromTVMStack` attributes directly with `syn 3`. Invalid TLB field options now produce a compile error at the option instead of a derive panic.
+
 ## [0.2.6](https://github.com/ston-fi/ton-rs/compare/ton_macros-v0.2.5...ton_macros-v0.2.6) - 2026-10-29
 
 ### Other

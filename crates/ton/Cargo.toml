@@ -75,6 +75,8 @@ async-trait.workspace = true
 futures-util.workspace = true
 libc.workspace = true
 sha2.workspace = true
+# The public HmacInvalidLen error keeps hmac 0.12, which needs digest 0.10.
+sha2_0_10 = { package = "sha2", version = "0.10" }
 reqwest.workspace = true
 derive_setters.workspace = true
 fastnum.workspace = true
